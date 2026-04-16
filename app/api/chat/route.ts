@@ -36,7 +36,6 @@ export async function POST(req: Request) {
     system: SYSTEM_PROMPT,
     // convertToModelMessages is async — must be awaited
     messages: await convertToModelMessages(messages),
-    maxTokens: 700,
     temperature: 0.82,
   })
 
