@@ -1,0 +1,11 @@
+
+> eldrex-portfolio@0.1.0 dev
+> next dev
+
+▲ Next.js 16.2.4 (Turbopack)
+- Local:         http://localhost:3000
+- Network:       http://192.168.254.106:3000
+- Environments: .env.local
+✓ Ready in 414ms
+
+ GET / 200 in 468ms (next.js: 157ms, application-code: 312ms)
