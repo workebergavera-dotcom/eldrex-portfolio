@@ -1,6 +1,7 @@
 'use client'
 
 import { useChat } from '@ai-sdk/react'
+import { DefaultChatTransport } from 'ai'
 import React, { useEffect, useRef, useMemo, useCallback, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { SendHorizontal, Mail, CalendarDays, Zap } from 'lucide-react'
@@ -223,9 +224,14 @@ function TypingIndicator() {
 
 // ── Main ChatInterface ───────────────────────────────────────────────
 export default function ChatInterface() {
-  const { messages, input: rawInput, handleInputChange, handleSubmit, isLoading, sendMessage, error } =
-    useChat({ api: '/api/chat' })
-  const input = rawInput ?? ''
+  // AI SDK v6: useChat no longer provides input/handleInputChange/handleSubmit/isLoading
+  // Use status ('idle'|'submitted'|'streaming'|'error') and manage input ourselves
+  const { messages, sendMessage, status, error } = useChat({
+    transport: new DefaultChatTransport({ api: '/api/chat' }),
+  })
+
+  const isLoading = status === 'submitted' || status === 'streaming'
+  const [input, setInput] = useState('')
 
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
@@ -235,7 +241,7 @@ export default function ChatInterface() {
   // Auto-scroll to latest message
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [messages, isLoading])
+  }, [messages, status])
 
   // Focus input on mount
   useEffect(() => {
@@ -251,7 +257,7 @@ export default function ChatInterface() {
       .join('')
   }, [])
 
-  // Derive avatar state — no useState, just derived
+  // Derive avatar state from status
   const avatarState: AvatarState = useMemo(() => {
     if (!isLoading) return 'idle'
     const last = messages[messages.length - 1]
@@ -261,26 +267,33 @@ export default function ChatInterface() {
 
   const hasMessages = messages.length > 0
 
-  // Handle textarea auto-resize and Enter submit
+  // Submit helper — shared by form submit and Enter key
+  const submitMessage = useCallback(() => {
+    if (!input.trim() || isLoading) return
+    sendMessage({ text: input })
+    setInput('')
+    setInputRows(1)
+    if (textareaRef.current) textareaRef.current.style.height = 'auto'
+  }, [input, isLoading, sendMessage])
+
+  // Handle textarea auto-resize
   const handleTextareaChange = useCallback(
     (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-      handleInputChange(e)
+      setInput(e.target.value)
       const lines = e.target.value.split('\n').length
       setInputRows(Math.min(lines, 4))
     },
-    [handleInputChange]
+    []
   )
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
       if (e.key === 'Enter' && !e.shiftKey) {
         e.preventDefault()
-        if (input.trim() && !isLoading && formRef.current) {
-          formRef.current.requestSubmit()
-        }
+        submitMessage()
       }
     },
-    [input, isLoading]
+    [submitMessage]
   )
 
   const handleChipSelect = useCallback(
@@ -293,23 +306,17 @@ export default function ChatInterface() {
   const handleFormSubmit = useCallback(
     (e: React.FormEvent<HTMLFormElement>) => {
       e.preventDefault()
-      if (!input.trim() || isLoading) return
-      handleSubmit(e)
-      setInputRows(1)
-      // Reset textarea height
-      if (textareaRef.current) {
-        textareaRef.current.style.height = 'auto'
-      }
+      submitMessage()
     },
-    [input, isLoading, handleSubmit]
+    [submitMessage]
   )
 
-  // Detect streaming message (last assistant message while loading)
+  // Detect streaming message (last assistant message while streaming)
   const streamingMessageId = useMemo(() => {
-    if (!isLoading) return null
+    if (status !== 'streaming') return null
     const last = messages[messages.length - 1]
     return last?.role === 'assistant' ? last.id : null
-  }, [isLoading, messages])
+  }, [status, messages])
 
   // Show typing indicator only when waiting for first token
   const showTypingIndicator = useMemo(() => {
